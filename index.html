@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Power Series Unfolding Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .font-mono-math {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    /* Custom range slider styling for crisp light theme */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #f97316;
+      border: 2px solid #ffffff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    input[type="range"].slider-blue::-webkit-slider-thumb {
+      background: #2563eb;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-orange-500 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+        P<sub class="text-[10px]">N</sub>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Power Series Unfolding Simulator</h1>
+        <p class="text-xs text-slate-500 hidden sm:block">Drag the pinned center <span class="font-semibold text-slate-700">c</span> or step through layers to watch the polynomial hug the curve.</p>
+      </div>
+    </div>
+
+    <!-- Compact Color Legend -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-600">
+      <span class="flex items-center gap-1.5">
+        <span class="w-3.5 h-1 rounded-full bg-blue-600 inline-block"></span> True f(x)
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="w-3.5 h-1 rounded-full bg-orange-500 inline-block"></span> Polynomial P<sub>N</sub>(x)
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="w-3.5 h-0.5 border-t-2 border-dashed border-slate-400 inline-block"></span> Prev P<sub>N-1</sub>(x)
+      </span>
+      <span class="flex items-center gap-1.5">
+        <span class="w-3 h-2.5 rounded-sm bg-emerald-400/50 border border-emerald-500 inline-block"></span> Hugging Zone
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+
+    <!-- Left / Main Column: Interactive Graph + Live Formula -->
+    <section class="lg:col-span-8 flex flex-col gap-3 min-h-0">
+
+      <!-- Canvas Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-2 relative flex-1 min-h-[340px] sm:min-h-[420px] flex flex-col overflow-hidden">
+        <div id="canvasContainer" class="relative flex-1 w-full h-full rounded-xl overflow-hidden cursor-crosshair select-none touch-none">
+          <canvas id="simCanvas" class="block w-full h-full"></canvas>
+
+          <!-- Floating Probe Tooltip (shown on hover/touch) -->
+          <div id="probeTooltip" class="hidden pointer-events-none absolute top-3 right-3 bg-white/95 backdrop-blur-sm border border-slate-200 shadow-md rounded-xl px-3 py-2 text-xs z-10 min-w-[175px]">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-1 mb-1">
+              <span class="font-semibold text-slate-700">Probe at x = <span id="ttX" class="font-mono-math text-slate-900">0.00</span></span>
+            </div>
+            <div class="space-y-0.5 font-mono-math text-[11px]">
+              <div class="flex justify-between gap-3">
+                <span class="text-slate-500">Step (x - c):</span>
+                <span id="ttStep" class="font-semibold text-slate-800">0.00</span>
+              </div>
+              <div class="flex justify-between gap-3">
+                <span class="text-blue-600">True f(x):</span>
+                <span id="ttTrue" class="font-semibold text-blue-700">0.00</span>
+              </div>
+              <div class="flex justify-between gap-3">
+                <span class="text-orange-600">Pred P<sub>N</sub>(x):</span>
+                <span id="ttPoly" class="font-semibold text-orange-700">0.00</span>
+              </div>
+              <div class="flex justify-between gap-3 pt-0.5 border-t border-slate-100">
+                <span class="text-slate-500">Error |f - P|:</span>
+                <span id="ttErr" class="font-semibold text-emerald-600">0.000</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtle Drag Hint -->
+          <div class="pointer-events-none absolute bottom-2.5 left-3 bg-white/85 backdrop-blur-xs border border-slate-200/80 rounded-lg px-2.5 py-1 text-[11px] text-slate-500 shadow-xs">
+            Hover to probe • Drag the <span class="font-semibold text-blue-600">Center pin</span> to move c
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Formula Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3 flex flex-col gap-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Polynomial Expansion</span>
+          <span id="hugWidthBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Hugging Zone Width: <span id="hugWidthVal" class="font-mono-math">0.00</span>
+          </span>
+        </div>
+        <div id="formulaDisplay" class="font-mono-math text-xs sm:text-sm text-slate-800 overflow-x-auto whitespace-nowrap py-0.5">
+          P<sub>0</sub>(x) = 1.00
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Controls & Live Intuition -->
+    <aside class="lg:col-span-4 flex flex-col gap-3">
+
+      <!-- Controls Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col gap-4">
+
+        <!-- Function Selector -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">1. Choose Function f(x)</label>
+          <div class="grid grid-cols-4 gap-1.5" id="funcButtons">
+            <button data-fn="cos" class="fn-btn px-2 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-blue-600 text-white border-blue-600 shadow-xs">cos(x)</button>
+            <button data-fn="sin" class="fn-btn px-2 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-50">sin(x)</button>
+            <button data-fn="exp" class="fn-btn px-2 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-50">e<sup>x</sup></button>
+            <button data-fn="inv" class="fn-btn px-2 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-50">1/(1-x)</button>
+          </div>
+        </div>
+
+        <!-- Layer / Degree Control -->
+        <div class="pt-1 border-t border-slate-100">
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="degreeSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-500">2. Layer / Degree (N)</label>
+            <span class="text-sm font-bold text-orange-600 font-mono-math bg-orange-50 px-2 py-0.5 rounded-lg border border-orange-200">N = <span id="degreeVal">0</span></span>
+          </div>
+
+          <input id="degreeSlider" type="range" min="0" max="12" step="1" value="0" class="w-full mb-2.5" />
+
+          <div class="flex items-center gap-2">
+            <button id="btnStepDown" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-sm transition-colors" title="Decrease N">−</button>
+            <button id="btnStepUp" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-sm transition-colors" title="Increase N">+</button>
+            <button id="btnAutoPlay" class="flex-1 px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-1.5">
+              <span id="playIcon">▶</span>
+              <span id="playLabel">Auto-Unfold</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Center (c) Control -->
+        <div class="pt-1 border-t border-slate-100">
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="centerSlider" class="text-xs font-semibold uppercase tracking-wider text-slate-500">3. Center Point (c)</label>
+            <span class="text-sm font-bold text-blue-600 font-mono-math bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200">c = <span id="centerVal">0.0</span></span>
+          </div>
+          <input id="centerSlider" type="range" min="-3" max="3" step="0.1" value="0" class="w-full slider-blue" />
+          <div class="flex justify-between text-[11px] text-slate-400 font-mono-math mt-1">
+            <span>-3.0</span>
+            <span>0.0</span>
+            <span>+3.0</span>
+          </div>
+        </div>
+
+        <!-- Optional Toggle: Show Newest Term Alone -->
+        <div class="pt-2 border-t border-slate-100">
+          <label class="flex items-start gap-2.5 cursor-pointer select-none group">
+            <input id="toggleNewestTerm" type="checkbox" class="mt-0.5 w-4 h-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500 cursor-pointer" />
+            <div class="text-xs leading-snug">
+              <span class="font-semibold text-slate-700 group-hover:text-purple-700 transition-colors">Show Newest Term Alone</span>
+              <span class="block text-slate-500 text-[11px]">Plots <span class="font-mono-math text-purple-600 font-medium">a<sub>N</sub>(x - c)<sup>N</sup></span> in purple to show how it stays quiet near c and wakes up further out.</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <!-- Dynamic "What's Happening Right Now" Intuition Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex-1 flex flex-col justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2 mb-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500">What's Happening Right Now</h2>
+          </div>
+          <h3 id="intuitionTitle" class="text-sm font-bold text-slate-900 mb-1">Layer 0 — Flat Ground</h3>
+          <p id="intuitionText" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            Only uses the height at c. Exact at the pin, flat everywhere else.
+          </p>
+          <p id="zeroCoeffNote" class="hidden mt-2 text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-snug">
+            Note: At this center, the newest coefficient is 0, so this layer adds nothing—step to the next N to see the next bend!
+          </p>
+        </div>
+
+        <!-- Special note for 1/(1-x) Convergence Bubble -->
+        <div id="asymptoteNote" class="hidden mt-2 text-xs bg-rose-50 text-rose-800 border border-rose-200 rounded-xl px-3 py-2 leading-snug">
+          <span class="font-bold">Wall at x = 1:</span> The function blows up at x = 1, so the convergence bubble (radius <span id="radiusVal" class="font-mono-math font-semibold">1.0</span>) stops right at the wall. Move <span class="font-semibold">c</span> left to grow the bubble!
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. EXACT ANALYTICAL FUNCTIONS & TAYLOR COEFFICIENTS
+    // =========================================================================
+    const FACTORIALS = [1];
+    for (let i = 1; i <= 15; i++) {
+      FACTORIALS[i] = FACTORIALS[i - 1] * i;
+    }
+
+    const FUNCTIONS = {
+      cos: {
+        name: 'cos(x)',
+        eval: (x) => Math.cos(x),
+        // Exact n-th derivative at c, divided by n!
+        coeff: (n, c) => {
+          const mod = n % 4;
+          let deriv = 0;
+          if (mod === 0) deriv = Math.cos(c);
+          else if (mod === 1) deriv = -Math.sin(c);
+          else if (mod === 2) deriv = -Math.cos(c);
+          else deriv = Math.sin(c);
+          return deriv / FACTORIALS[n];
+        },
+        hasAsymptote: false
+      },
+      sin: {
+        name: 'sin(x)',
+        eval: (x) => Math.sin(x),
+        coeff: (n, c) => {
+          const mod = n % 4;
+          let deriv = 0;
+          if (mod === 0) deriv = Math.sin(c);
+          else if (mod === 1) deriv = Math.cos(c);
+          else if (mod === 2) deriv = -Math.sin(c);
+          else deriv = -Math.cos(c);
+          return deriv / FACTORIALS[n];
+        },
+        hasAsymptote: false
+      },
+      exp: {
+        name: 'e^x',
+        eval: (x) => Math.exp(x),
+        coeff: (n, c) => Math.exp(c) / FACTORIALS[n],
+        hasAsymptote: false
+      },
+      inv: {
+        name: '1 / (1 - x)',
+        eval: (x) => {
+          if (Math.abs(1 - x) < 1e-6) return NaN;
+          return 1 / (1 - x);
+        },
+        // Exact Taylor coefficient: f^(n)(c)/n! = 1 / (1 - c)^(n + 1)
+        coeff: (n, c) => 1 / Math.pow(1 - c, n + 1),
+        hasAsymptote: true,
+        asymptoteX: 1
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      fnKey: 'cos',
+      N: 0,
+      c: 0.0,
+      showNewestTerm: false,
+      isPlaying: false,
+      playTimer: null,
+      // Viewport bounds in math coordinates
+      xMin: -6.5,
+      xMax: 6.5,
+      yMin: -3.5,
+      yMax: 3.5,
+      // Interaction state
+      isDraggingCenter: false,
+      hoverX: null,
+      coeffs: []
+    };
+
+    // =========================================================================
+    // 3. DOM ELEMENTS
+    // =========================================================================
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const canvasContainer = document.getElementById('canvasContainer');
+
+    const degreeSlider = document.getElementById('degreeSlider');
+    const degreeVal = document.getElementById('degreeVal');
+    const centerSlider = document.getElementById('centerSlider');
+    const centerVal = document.getElementById('centerVal');
+    const btnStepDown = document.getElementById('btnStepDown');
+    const btnStepUp = document.getElementById('btnStepUp');
+    const btnAutoPlay = document.getElementById('btnAutoPlay');
+    const playIcon = document.getElementById('playIcon');
+    const playLabel = document.getElementById('playLabel');
+    const toggleNewestTerm = document.getElementById('toggleNewestTerm');
+    const fnButtons = document.querySelectorAll('.fn-btn');
+
+    const formulaDisplay = document.getElementById('formulaDisplay');
+    const hugWidthVal = document.getElementById('hugWidthVal');
+    const intuitionTitle = document.getElementById('intuitionTitle');
+    const intuitionText = document.getElementById('intuitionText');
+    const zeroCoeffNote = document.getElementById('zeroCoeffNote');
+    const asymptoteNote = document.getElementById('asymptoteNote');
+    const radiusVal = document.getElementById('radiusVal');
+
+    const probeTooltip = document.getElementById('probeTooltip');
+    const ttX = document.getElementById('ttX');
+    const ttStep = document.getElementById('ttStep');
+    const ttTrue = document.getElementById('ttTrue');
+    const ttPoly = document.getElementById('ttPoly');
+    const ttErr = document.getElementById('ttErr');
+
+    // =========================================================================
+    // 4. MATH HELPERS
+    // =========================================================================
+    function computeCoeffs() {
+      const fn = FUNCTIONS[state.fnKey];
+      state.coeffs = [];
+      for (let n = 0; n <= state.N; n++) {
+        state.coeffs.push(fn.coeff(n, state.c));
+      }
+    }
+
+    function evalPoly(x, maxDegree = state.N) {
+      let sum = 0;
+      const dx = x - state.c;
+      let pow = 1;
+      const limit = Math.min(maxDegree, state.coeffs.length - 1);
+      for (let n = 0; n <= limit; n++) {
+        sum += state.coeffs[n] * pow;
+        pow *= dx;
+      }
+      return sum;
+    }
+
+    function evalSingleTerm(x, n) {
+      if (n < 0 || n >= state.coeffs.length) return 0;
+      return state.coeffs[n] * Math.pow(x - state.c, n);
+    }
+
+    // Scan outward from c to find the contiguous "Hugging Zone" where |P_N(x) - f(x)| < 0.08
+    function computeHuggingZone() {
+      const fn = FUNCTIONS[state.fnKey];
+      const threshold = 0.08;
+      const step = 0.025;
+
+      let left = state.c;
+      while (left - step >= state.xMin) {
+        const nextX = left - step;
+        if (fn.hasAsymptote && Math.abs(nextX - fn.asymptoteX) < 0.05) break;
+        const err = Math.abs(evalPoly(nextX) - fn.eval(nextX));
+        if (isNaN(err) || err > threshold) break;
+        left = nextX;
+      }
+
+      let right = state.c;
+      while (right + step <= state.xMax) {
+        const nextX = right + step;
+        if (fn.hasAsymptote && Math.abs(nextX - fn.asymptoteX) < 0.05) break;
+        const err = Math.abs(evalPoly(nextX) - fn.eval(nextX));
+        if (isNaN(err) || err > threshold) break;
+        right = nextX;
+      }
+
+      return { left, right, width: right - left };
+    }
+
+    // Coordinate transforms
+    let canvasW = 600;
+    let canvasH = 400;
+
+    function xToPx(x) {
+      return ((x - state.xMin) / (state.xMax - state.xMin)) * canvasW;
+    }
+    function yToPx(y) {
+      return ((state.yMax - y) / (state.yMax - state.yMin)) * canvasH;
+    }
+    function pxToX(px) {
+      return state.xMin + (px / canvasW) * (state.xMax - state.xMin);
+    }
+    function pxToY(py) {
+      return state.yMax - (py / canvasH) * (state.yMax - state.yMin);
+    }
+
+    // =========================================================================
+    // 5. CANVAS RENDERING
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = canvasContainer.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvasW = rect.width;
+      canvasH = rect.height;
+      canvas.width = Math.round(canvasW * dpr);
+      canvas.height = Math.round(canvasH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Keep aspect ratio balanced around y in [-3.5, 3.5]
+      const aspect = canvasW / Math.max(canvasH, 1);
+      const ySpan = 7.0;
+      const xSpan = Math.max(8.0, ySpan * aspect);
+      state.xMin = -xSpan / 2;
+      state.xMax = xSpan / 2;
+      state.yMin = -3.5;
+      state.yMax = 3.5;
+
+      draw();
+    }
+
+    function draw() {
+      computeCoeffs();
+      const fn = FUNCTIONS[state.fnKey];
+      const hug = computeHuggingZone();
+
+      ctx.clearRect(0, 0, canvasW, canvasH);
+
+      // 1. Background subtle grid
+      drawGrid();
+
+      // 2. For 1/(1-x): Draw Radius of Convergence Bubble & Wall at x = 1
+      if (fn.hasAsymptote) {
+        const R = Math.abs(fn.asymptoteX - state.c);
+        const bLeft = xToPx(state.c - R);
+        const bRight = xToPx(state.c + R);
+
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.08)';
+        ctx.fillRect(bLeft, 0, bRight - bLeft, canvasH);
+
+        // Bubble edges
+        ctx.save();
+        ctx.strokeStyle = 'rgba(217, 119, 6, 0.35)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(bLeft, 0); ctx.lineTo(bLeft, canvasH);
+        ctx.moveTo(bRight, 0); ctx.lineTo(bRight, canvasH);
+        ctx.stroke();
+        ctx.restore();
+
+        // Red dashed Wall / Asymptote at x = 1
+        const wallPx = xToPx(fn.asymptoteX);
+        ctx.save();
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(wallPx, 0);
+        ctx.lineTo(wallPx, canvasH);
+        ctx.stroke();
+        ctx.restore();
+
+        // Wall label
+        ctx.fillStyle = '#e11d48';
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillText('Wall (x = 1)', wallPx + 6, 20);
+      }
+
+      // 3. Draw Hugging Zone Band
+      const hLeftPx = xToPx(hug.left);
+      const hRightPx = xToPx(hug.right);
+      const yAxisZeroPx = yToPx(0);
+
+      // Subtle vertical tint
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.09)';
+      ctx.fillRect(hLeftPx, 0, hRightPx - hLeftPx, canvasH);
+
+      // Glowing emerald band along x-axis
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.38)';
+      ctx.fillRect(hLeftPx, yAxisZeroPx - 5, hRightPx - hLeftPx, 10);
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(hLeftPx, yAxisZeroPx - 8); ctx.lineTo(hLeftPx, yAxisZeroPx + 8);
+      ctx.moveTo(hRightPx, yAxisZeroPx - 8); ctx.lineTo(hRightPx, yAxisZeroPx + 8);
+      ctx.stroke();
+
+      // 4. Draw Axes
+      drawAxes();
+
+      // 5. Optional: Draw Newest Term Alone in Purple
+      if (state.showNewestTerm && state.N > 0) {
+        drawCurve((x) => evalSingleTerm(x, state.N), '#9333ea', 1.8, [4, 4], 0.75);
+      }
+
+      // 6. Draw Previous Polynomial P_{N-1}(x) as dashed ghost curve
+      if (state.N > 0) {
+        drawCurve((x) => evalPoly(x, state.N - 1), '#94a3b8', 1.8, [6, 5], 0.8);
+      }
+
+      // 7. Draw True Function f(x) in bold blue
+      drawCurve((x) => fn.eval(x), '#2563eb', 3, [], 0.95, fn.hasAsymptote ? fn.asymptoteX : null);
+
+      // 8. Draw Current Polynomial P_N(x) in vibrant coral/orange
+      drawCurve((x) => evalPoly(x, state.N), '#f97316', 2.8, [], 1.0);
+
+      // 9. Draw Interactive Probe (if hovering)
+      if (state.hoverX !== null && !state.isDraggingCenter) {
+        drawProbe(state.hoverX);
+      }
+
+      // 10. Draw Pinned Center Dot at (c, f(c))
+      drawCenterPin();
+
+      // Update Hugging Width UI
+      hugWidthVal.textContent = hug.width.toFixed(2);
+    }
+
+    function drawGrid() {
+      ctx.save();
+      ctx.strokeStyle = '#f1f5f9';
+      ctx.lineWidth = 1;
+
+      const xStart = Math.ceil(state.xMin);
+      const xEnd = Math.floor(state.xMax);
+      for (let x = xStart; x <= xEnd; x++) {
+        const px = xToPx(x);
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, canvasH);
+        ctx.stroke();
+      }
+
+      const yStart = Math.ceil(state.yMin);
+      const yEnd = Math.floor(state.yMax);
+      for (let y = yStart; y <= yEnd; y++) {
+        const py = yToPx(y);
+        ctx.beginPath();
+        ctx.moveTo(0, py);
+        ctx.lineTo(canvasW, py);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawAxes() {
+      ctx.save();
+      const x0 = xToPx(0);
+      const y0 = yToPx(0);
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+
+      // X-axis
+      ctx.beginPath();
+      ctx.moveTo(0, y0);
+      ctx.lineTo(canvasW, y0);
+      ctx.stroke();
+
+      // Y-axis
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      ctx.lineTo(x0, canvasH);
+      ctx.stroke();
+
+      // Tick labels
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '500 10px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+
+      const xStart = Math.ceil(state.xMin);
+      const xEnd = Math.floor(state.xMax);
+      for (let x = xStart; x <= xEnd; x++) {
+        if (x === 0) continue;
+        ctx.fillText(x.toString(), xToPx(x), y0 + 7);
+      }
+
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      const yStart = Math.ceil(state.yMin);
+      const yEnd = Math.floor(state.yMax);
+      for (let y = yStart; y <= yEnd; y++) {
+        if (y === 0) continue;
+        ctx.fillText(y.toString(), x0 - 7, yToPx(y));
+      }
+      ctx.restore();
+    }
+
+    function drawCurve(evalFn, color, lineWidth, dash = [], alpha = 1, asymptoteX = null) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.globalAlpha = alpha;
+      ctx.setLineDash(dash);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      const steps = Math.max(300, Math.floor(canvasW * 1.2));
+      const dx = (state.xMax - state.xMin) / steps;
+      let started = false;
+
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const x = state.xMin + i * dx;
+        if (asymptoteX !== null && Math.abs(x - asymptoteX) < dx * 1.5) {
+          started = false;
+          continue;
+        }
+        const y = evalFn(x);
+        if (!isFinite(y) || Math.abs(y) > 25) {
+          started = false;
+          continue;
+        }
+        const px = xToPx(x);
+        const py = yToPx(y);
+
+        if (!started) {
+          ctx.moveTo(px, py);
+          started = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCenterPin() {
+      const fn = FUNCTIONS[state.fnKey];
+      const cy = fn.eval(state.c);
+      if (!isFinite(cy)) return;
+
+      const cxPx = xToPx(state.c);
+      const cyPx = yToPx(cy);
+      const y0Px = yToPx(0);
+
+      ctx.save();
+      // Vertical dashed line to x-axis
+      ctx.strokeStyle = 'rgba(37, 99, 235, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cxPx, y0Px);
+      ctx.lineTo(cxPx, cyPx);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Outer glow ring
+      ctx.beginPath();
+      ctx.arc(cxPx, cyPx, 11, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(37, 99, 235, 0.18)';
+      ctx.fill();
+
+      // Pin dot
+      ctx.beginPath();
+      ctx.arc(cxPx, cyPx, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#2563eb';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Label pill
+      const label = `Center c = ${state.c.toFixed(1)}`;
+      ctx.font = '600 11px Inter, sans-serif';
+      const tw = ctx.measureText(label).width;
+      const boxX = Math.min(Math.max(cxPx - tw / 2 - 7, 8), canvasW - tw - 22);
+      const boxY = cyPx > 45 ? cyPx - 34 : cyPx + 16;
+
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, tw + 14, 22, 6);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, boxX + 7, boxY + 11);
+      ctx.restore();
+    }
+
+    function drawProbe(x) {
+      const fn = FUNCTIONS[state.fnKey];
+      const trueY = fn.eval(x);
+      const polyY = evalPoly(x, state.N);
+      const xPx = xToPx(x);
+      const cPx = xToPx(state.c);
+      const y0Px = yToPx(0);
+
+      ctx.save();
+      // Vertical probe line
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xPx, 0);
+      ctx.lineTo(xPx, canvasH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Step (x - c) horizontal indicator on x-axis
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cPx, y0Px);
+      ctx.lineTo(xPx, y0Px);
+      ctx.stroke();
+
+      // Dots on true f(x) and P_N(x)
+      if (isFinite(trueY) && Math.abs(trueY) < 10) {
+        ctx.beginPath();
+        ctx.arc(xPx, yToPx(trueY), 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#2563eb';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      if (isFinite(polyY) && Math.abs(polyY) < 10) {
+        ctx.beginPath();
+        ctx.arc(xPx, yToPx(polyY), 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#f97316';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Update floating tooltip
+      const err = Math.abs(trueY - polyY);
+      probeTooltip.classList.remove('hidden');
+      ttX.textContent = x.toFixed(2);
+      const stepVal = x - state.c;
+      ttStep.textContent = (stepVal >= 0 ? '+' : '') + stepVal.toFixed(2);
+      ttTrue.textContent = isFinite(trueY) ? trueY.toFixed(3) : '∞';
+      ttPoly.textContent = isFinite(polyY) ? polyY.toFixed(3) : '∞';
+      ttErr.textContent = isFinite(err) ? err.toFixed(3) : '∞';
+      ttErr.className = err < 0.08 ? 'font-semibold text-emerald-600' : 'font-semibold text-rose-600';
+    }
+
+    // =========================================================================
+    // 6. UI READOUTS (FORMULA & INTUITION)
+    // =========================================================================
+    function updateUI() {
+      computeCoeffs();
+      degreeVal.textContent = state.N;
+      degreeSlider.value = state.N;
+      centerVal.textContent = state.c.toFixed(1);
+      centerSlider.value = state.c;
+
+      // Update Intuition Box
+      const N = state.N;
+      if (N === 0) {
+        intuitionTitle.textContent = 'Layer 0 — Flat Ground';
+        intuitionText.textContent = 'Only uses the height at c. Exact right at the pin, completely flat everywhere else.';
+      } else if (N === 1) {
+        intuitionTitle.textContent = 'Layer 1 — Add the Tilt';
+        intuitionText.textContent = 'Pivots the flat line at c to match the slope. Now hugs the curve briefly around the pin.';
+      } else if (N === 2) {
+        intuitionTitle.textContent = 'Layer 2 — Add the Bend';
+        intuitionText.textContent = 'Curves the straight ramp into a parabola without changing height or slope at c.';
+      } else {
+        intuitionTitle.textContent = `Layer ${N} — Adding Wiggles`;
+        intuitionText.textContent = 'Higher powers stay quiet near c and wake up further out, bending the ends back onto the curve to push the green hugging zone outward.';
+      }
+
+      // Check if newest coefficient is essentially zero
+      const newestCoeff = state.coeffs[N] || 0;
+      if (N > 0 && Math.abs(newestCoeff) < 1e-6) {
+        zeroCoeffNote.classList.remove('hidden');
+      } else {
+        zeroCoeffNote.classList.add('hidden');
+      }
+
+      // Asymptote note for 1/(1-x)
+      if (state.fnKey === 'inv') {
+        asymptoteNote.classList.remove('hidden');
+        radiusVal.textContent = Math.abs(1 - state.c).toFixed(1);
+      } else {
+        asymptoteNote.classList.add('hidden');
+      }
+
+      // Build clean polynomial formula (up to 5 non-zero terms)
+      const terms = [];
+      const cStr = Math.abs(state.c) < 1e-6
+        ? 'x'
+        : (state.c > 0 ? `(x - ${state.c.toFixed(1)})` : `(x + ${Math.abs(state.c).toFixed(1)})`);
+
+      for (let n = 0; n <= N; n++) {
+        const a = state.coeffs[n];
+        if (Math.abs(a) < 1e-5 && !(n === 0 && N === 0)) continue;
+        terms.push({ n, a });
+      }
+
+      if (terms.length === 0) {
+        formulaDisplay.innerHTML = `P<sub>${N}</sub>(x) = 0`;
+      } else {
+        const maxShown = 5;
+        const shown = terms.slice(0, maxShown);
+        let html = `<span class="text-slate-500">P<sub>${N}</sub>(x) = </span>`;
+        shown.forEach((t, idx) => {
+          const isNewest = t.n === N;
+          const sign = t.a < 0 ? (idx === 0 ? '−' : ' − ') : (idx === 0 ? '' : ' + ');
+          const mag = Math.abs(t.a);
+          const magStr = mag >= 0.01 ? mag.toFixed(2) : mag.toExponential(1);
+          let varPart = '';
+          if (t.n === 1) varPart = cStr;
+          else if (t.n > 1) varPart = `${cStr}<sup>${t.n}</sup>`;
+
+          const termHtml = `${sign}${magStr}${varPart}`;
+          if (isNewest) {
+            html += `<span class="text-orange-600 font-bold bg-orange-50 px-1 rounded">${termHtml}</span>`;
+          } else {
+            html += `<span>${termHtml}</span>`;
+          }
+        });
+        if (terms.length > maxShown) {
+          html += ` <span class="text-slate-400">+ … (${terms.length - maxShown} more)</span>`;
+        }
+        formulaDisplay.innerHTML = html;
+      }
+
+      draw();
+    }
+
+    // =========================================================================
+    // 7. INTERACTION & EVENT LISTENERS
+    // =========================================================================
+    function setCenterSafe(newC) {
+      let clamped = Math.max(-3, Math.min(3, Math.round(newC * 10) / 10));
+      if (state.fnKey === 'inv' && Math.abs(clamped - 1) < 0.25) {
+        clamped = clamped >= 1 ? 1.3 : 0.7;
+      }
+      state.c = clamped;
+      updateUI();
+    }
+
+    // Function buttons
+    fnButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.fnKey = btn.dataset.fn;
+        fnButtons.forEach((b) => {
+          b.className = 'fn-btn px-2 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
+        });
+        btn.className = 'fn-btn px-2 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all bg-blue-600 text-white border-blue-600 shadow-xs';
+        if (state.fnKey === 'inv' && Math.abs(state.c - 1) < 0.25) {
+          state.c = 0.0;
+        }
+        updateUI();
+      });
+    });
+
+    // Degree slider & step buttons
+    degreeSlider.addEventListener('input', () => {
+      stopAutoPlay();
+      state.N = parseInt(degreeSlider.value, 10);
+      updateUI();
+    });
+    btnStepDown.addEventListener('click', () => {
+      stopAutoPlay();
+      if (state.N > 0) {
+        state.N--;
+        updateUI();
+      }
+    });
+    btnStepUp.addEventListener('click', () => {
+      stopAutoPlay();
+      if (state.N < 12) {
+        state.N++;
+        updateUI();
+      }
+    });
+
+    // Auto-Unfold Play/Pause
+    function stopAutoPlay() {
+      if (state.playTimer) {
+        clearInterval(state.playTimer);
+        state.playTimer = null;
+      }
+      state.isPlaying = false;
+      playIcon.textContent = '▶';
+      playLabel.textContent = 'Auto-Unfold';
+    }
+
+    btnAutoPlay.addEventListener('click', () => {
+      if (state.isPlaying) {
+        stopAutoPlay();
+      } else {
+        state.isPlaying = true;
+        playIcon.textContent = '⏸';
+        playLabel.textContent = 'Pause';
+        if (state.N >= 12) {
+          state.N = 0;
+          updateUI();
+        }
+        state.playTimer = setInterval(() => {
+          if (state.N < 12) {
+            state.N++;
+            updateUI();
+          } else {
+            stopAutoPlay();
+          }
+        }, 900);
+      }
+    });
+
+    // Center slider
+    centerSlider.addEventListener('input', () => {
+      setCenterSafe(parseFloat(centerSlider.value));
+    });
+
+    // Newest term toggle
+    toggleNewestTerm.addEventListener('change', () => {
+      state.showNewestTerm = toggleNewestTerm.checked;
+      draw();
+    });
+
+    // Canvas Pointer Events (Hover Probe + Drag Center Pin)
+    function getPointerCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { px: clientX - rect.left, py: clientY - rect.top };
+    }
+
+    function isNearCenterPin(px, py) {
+      const fn = FUNCTIONS[state.fnKey];
+      const cy = fn.eval(state.c);
+      if (!isFinite(cy)) return false;
+      const dx = px - xToPx(state.c);
+      const dy = py - yToPx(cy);
+      return Math.hypot(dx, dy) < 22;
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      const { px, py } = getPointerCoords(e);
+      if (isNearCenterPin(px, py)) {
+        state.isDraggingCenter = true;
+        probeTooltip.classList.add('hidden');
+        canvasContainer.style.cursor = 'grabbing';
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (state.isDraggingCenter) {
+        state.isDraggingCenter = false;
+        canvasContainer.style.cursor = 'crosshair';
+      }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      const { px, py } = getPointerCoords(e);
+      if (state.isDraggingCenter) {
+        setCenterSafe(pxToX(px));
+      } else {
+        canvasContainer.style.cursor = isNearCenterPin(px, py) ? 'grab' : 'crosshair';
+        state.hoverX = pxToX(px);
+        draw();
+      }
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      if (!state.isDraggingCenter) {
+        state.hoverX = null;
+        probeTooltip.classList.add('hidden');
+        draw();
+      }
+    });
+
+    // Touch support for mobile/tablet
+    canvas.addEventListener('touchstart', (e) => {
+      const { px, py } = getPointerCoords(e);
+      if (isNearCenterPin(px, py)) {
+        state.isDraggingCenter = true;
+        probeTooltip.classList.add('hidden');
+      } else {
+        state.hoverX = pxToX(px);
+        draw();
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      const { px } = getPointerCoords(e);
+      if (state.isDraggingCenter) {
+        setCenterSafe(pxToX(px));
+      } else {
+        state.hoverX = pxToX(px);
+        draw();
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+      state.isDraggingCenter = false;
+    });
+
+    // Initialize
+    window.addEventListener('resize', resizeCanvas);
+    window.onload = () => {
+      resizeCanvas();
+      updateUI();
+    };
+  </script>
+</body>
+</html>
