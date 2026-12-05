@@ -18,6 +18,11 @@ An interactive, single-file web simulator designed to build visual and physical 
 - $e^x$
 - $\frac{1}{1 - x}$
 
+
+
+### 🚀 [Launch the Live Simulator](https://<your-username>.github.io/<repo-name>/)
+
+
 ## How to Use
 
 ### Run Locally
