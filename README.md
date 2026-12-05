@@ -20,7 +20,7 @@ An interactive, single-file web simulator designed to build visual and physical 
 
 
 
-### 🚀 [Launch the Live Simulator](https://<your-username>.github.io/<repo-name>/)
+### 🚀 [Launch the Live Simulator](https://itsnooans.github.io/Learning_Power_Series//)
 
 
 ## How to Use
